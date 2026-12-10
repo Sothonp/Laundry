@@ -203,11 +203,12 @@ class LivewireFlowsTest extends TestCase
             ->call('chooseSize', '15')
             ->assertSee('Cold water')->assertSee('6,000')->assertSee('7,000')->assertSee('8,000')
             ->call('chooseWash', $id('wash_15_warm'))
-            ->call('pickerBack')
+            ->assertSet('serviceType', '')->assertSet('washSize', '')   // back to Wash | Dry | Wash + Dry
+            ->call('chooseType', 'wash')
             ->call('chooseSize', '20')
             ->assertSee('10,000')
             ->call('chooseWash', $id('wash_20_hot'))
-            ->call('chooseWash', $id('wash_15_cold'));            // not a 20 kg price, ignored
+            ->call('chooseWash', $id('wash_15_cold'));            // no size chosen any more, ignored
 
         $this->assertSame([
             ['service_id' => $id('wash_15_warm'), 'quantity' => '1'],
@@ -250,7 +251,8 @@ class LivewireFlowsTest extends TestCase
             ->assertSet('lines', [])
             ->set('dryMinutes', '20')                              // 4 x 1,000
             ->call('chooseWash', $id('wash_20_cold'))              // 8,000
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSet('serviceType', '');
 
         $this->assertEqualsCanonicalizing([
             ['service_id' => $id('dry_5min'), 'quantity' => '4'],

@@ -142,8 +142,8 @@ class Create extends Component
     }
 
     /**
-     * Step 3 (washing): a water temperature was tapped. Adds one load. For "Wash + Dry" the
-     * drying minutes must be entered first (they put the dryer on the order).
+     * Step 3 (washing): a water temperature was tapped. Adds one load, then the picker goes back
+     * to Wash | Dry | Wash + Dry. For "Wash + Dry" the drying minutes must be entered first.
      */
     public function chooseWash(int $serviceId): void
     {
@@ -159,6 +159,10 @@ class Create extends Component
         }
 
         $this->addService($serviceId);
+
+        // Done: back to the start (Wash | Dry | Wash + Dry) for the next item.
+        $this->serviceType = '';
+        $this->washSize = '';
     }
 
     /** Typing in the minutes box updates the dryer on the order straight away. */
