@@ -6,14 +6,7 @@
     </x-page-header>
 
     <div class="card mb-5 p-4">
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="lg:col-span-2">
-                <label for="search" class="label">Search</label>
-                <div class="relative">
-                    <x-icon name="search" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                    <input id="search" type="search" wire:model.live.debounce.300ms="search" class="input pl-9" placeholder="Transaction ID, customer name or phone">
-                </div>
-            </div>
+        <div class="grid gap-3 sm:grid-cols-2">
             <div>
                 <label for="range" class="label">Date</label>
                 <select id="range" wire:model.live="range" class="input">
@@ -23,11 +16,11 @@
                 </select>
             </div>
             <div>
-                <label for="paymentStatus" class="label">Payment status</label>
-                <select id="paymentStatus" wire:model.live="paymentStatus" class="input">
-                    <option value="">Any</option>
-                    @foreach ($statuses as $s)
-                        <option value="{{ $s->value }}">{{ $s->label() }}</option>
+                <label for="method" class="label">Paid with</label>
+                <select id="method" wire:model.live="method" class="input">
+                    <option value="">Any method</option>
+                    @foreach ($methods as $m)
+                        <option value="{{ $m->code }}">{{ $m->name }}</option>
                     @endforeach
                 </select>
             </div>
@@ -41,35 +34,6 @@
                     <input id="to" type="date" wire:model.live="to" class="input">
                 </div>
             @endif
-            <div>
-                <label for="serviceId" class="label">Service</label>
-                <select id="serviceId" wire:model.live="serviceId" class="input">
-                    <option value="">Any service</option>
-                    @foreach ($services as $s)
-                        <option value="{{ $s->id }}">{{ $s->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label for="method" class="label">Paid with</label>
-                <select id="method" wire:model.live="method" class="input">
-                    <option value="">Any method</option>
-                    @foreach ($methods as $m)
-                        <option value="{{ $m->code }}">{{ $m->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label for="status" class="label">Order status</label>
-                <select id="status" wire:model.live="status" class="input">
-                    <option value="">Active and cancelled</option>
-                    <option value="active">Active</option>
-                    <option value="cancelled">Cancelled</option>
-                </select>
-            </div>
-            <div class="flex items-end">
-                <button type="button" wire:click="clearFilters" class="btn btn-secondary w-full"><x-icon name="rotate-ccw" class="size-4" /> Reset</button>
-            </div>
         </div>
     </div>
 

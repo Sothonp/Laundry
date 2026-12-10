@@ -18,19 +18,16 @@ class Index extends Component
 {
     use WithDateRange, WithPagination;
 
-    #[Url(as: 'q')]
+    /** Search, service, payment status and order status are no longer in the filter box (only Date and Paid with are), so they are kept off the URL: an old link cannot hide rows. */
     public string $search = '';
 
-    #[Url(as: 'service')]
     public string $serviceId = '';
 
     #[Url(as: 'method')]
     public string $method = '';
 
-    #[Url(as: 'payment')]
     public string $paymentStatus = '';
 
-    #[Url(as: 'status')]
     public string $status = '';
 
     public function mount(): void
