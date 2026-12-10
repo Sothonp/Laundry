@@ -201,12 +201,11 @@ class LivewireFlowsTest extends TestCase
             ->call('chooseType', 'wash')
             ->assertSee('15 kg')->assertSee('20 kg')
             ->call('chooseSize', '15')
-            ->assertSee('Cold water')->assertSee('6,000')->assertSee('7,000')->assertSee('8,000')
+            ->assertSee('Cold water')->assertSee('Warm water')->assertSee('Hot water')
             ->call('chooseWash', $id('wash_15_warm'))
             ->assertSet('serviceType', '')->assertSet('washSize', '')   // back to Wash | Dry | Wash + Dry
             ->call('chooseType', 'wash')
             ->call('chooseSize', '20')
-            ->assertSee('10,000')
             ->call('chooseWash', $id('wash_20_hot'))
             ->call('chooseWash', $id('wash_15_cold'));            // no size chosen any more, ignored
 

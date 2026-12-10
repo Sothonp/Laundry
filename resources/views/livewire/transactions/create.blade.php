@@ -104,7 +104,7 @@
                                     </div>
                                 @endif
                             @else
-                                {{-- Wash / Wash + Dry, step 3: (drying minutes, then) water temperature with price --}}
+                                {{-- Wash / Wash + Dry, step 3: (drying minutes, then) water temperature --}}
                                 @if ($serviceType === 'wash_dry')
                                     @if ($dryer)
                                         <div class="mb-4">@include('livewire.transactions.partials.dry-minutes')</div>
@@ -125,7 +125,6 @@
                                                 'bg-rose-500' => $temp === 'hot',
                                             ])></span>
                                             <span class="mt-1 text-base font-semibold text-slate-900">{{ \App\Livewire\Transactions\Create::TEMPERATURES[$temp] }}</span>
-                                            <span class="text-lg font-bold text-teal-700">{{ khr($service->price_khr) }}</span>
                                             @if ($count !== null)
                                                 <span class="absolute right-2 top-2 flex min-w-7 items-center justify-center rounded-full bg-teal-600 px-2 py-0.5 text-xs font-bold text-white">×{{ $count }}</span>
                                             @endif
