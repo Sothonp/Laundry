@@ -81,11 +81,18 @@ class Create extends Component
     /** Longest drying time accepted on one order, in minutes. */
     public const DRY_MAX_MINUTES = 600;
 
+    /** Language of this page only: 'en' or 'km'. Remembered for the session; no other page changes. */
+    public string $lang = 'en';
+
+    public const LANG_SESSION_KEY = 'new_transaction_lang';
+
     /** Water temperatures in the order the buttons show them. */
     public const TEMPERATURES = ['cold' => 'Cold water', 'warm' => 'Warm water', 'hot' => 'Hot water'];
 
     public function mount(?Transaction $transaction = null): void
     {
+        $this->lang = session(self::LANG_SESSION_KEY) === 'km' ? 'km' : 'en';
+
         if ($transaction?->exists) {
             $this->authorize('update', $transaction);
             $transaction->load(['items', 'customer']);
@@ -109,6 +116,38 @@ class Create extends Component
         } else {
             $this->authorize('create', Transaction::class);
         }
+    }
+
+    // ------------------------------------------------------------- language
+
+    /** English / Khmer toggle for this page. */
+    public function setLang(string $lang): void
+    {
+        $this->lang = $lang === 'km' ? 'km' : 'en';
+        session([self::LANG_SESSION_KEY => $this->lang]);
+    }
+
+    /**
+     * Text for this page in the chosen language. Khmer comes from lang/km.json, keyed by the
+     * English text; anything without a Khmer entry stays in English. The app locale is not
+     * touched, so the rest of the app is unaffected.
+     */
+    public function t(string $english, array $replace = []): string
+    {
+        return __($english, $replace, $this->lang === 'km' ? 'km' : 'en');
+    }
+
+    /** Service name in the chosen language: the Khmer name set by an admin, else lang/km.json. */
+    public function serviceName(?Service $service): string
+    {
+        if (! $service) {
+            return $this->t('Service');
+        }
+        if ($this->lang === 'km' && filled($service->name_km)) {
+            return $service->name_km;
+        }
+
+        return $this->t($service->name);
     }
 
     // ------------------------------------------------------- service picker
@@ -153,7 +192,7 @@ class Create extends Component
         }
 
         if ($this->serviceType === 'wash_dry' && $this->defaultDryer() && $this->dryerLineIndex() === null) {
-            $this->addError('dryMinutes', 'Enter how many minutes to dry first.');
+            $this->addError('dryMinutes', $this->t('Enter how many minutes to dry first.'));
 
             return;
         }
@@ -188,7 +227,7 @@ class Create extends Component
         }
 
         if (! ctype_digit($minutes) || (int) $minutes > self::DRY_MAX_MINUTES) {
-            $this->addError('dryMinutes', 'Enter whole minutes, from 1 to '.self::DRY_MAX_MINUTES.'.');
+            $this->addError('dryMinutes', $this->t('Enter whole minutes, from 1 to :max.', ['max' => self::DRY_MAX_MINUTES]));
 
             return;
         }
@@ -334,17 +373,17 @@ class Create extends Component
 
         $method = $this->activeMethod();
         if (! $method) {
-            $this->addError('payMethod', 'Choose how the customer paid.');
+            $this->addError('payMethod', $this->t('Choose how the customer paid.'));
 
             return;
         }
         if (Money::isZero($this->total)) {
-            $this->addError('payAmount', 'Add a service first.');
+            $this->addError('payAmount', $this->t('Add a service first.'));
 
             return;
         }
         if (Money::isZero($this->balance)) {
-            $this->addError('payAmount', 'The order is already fully paid.');
+            $this->addError('payAmount', $this->t('The order is already fully paid.'));
 
             return;
         }
@@ -357,7 +396,7 @@ class Create extends Component
 
             foreach ($this->payments as $p) {
                 if ($reference !== null && $p['method'] === $method->code && $p['reference'] === $reference) {
-                    throw ValidationException::withMessages(['reference' => "Reference '{$reference}' is already on this order."]);
+                    throw ValidationException::withMessages(['reference' => $this->t("Reference ':ref' is already on this order.", ['ref' => $reference])]);
                 }
             }
         } catch (ValidationException $e) {
@@ -412,13 +451,13 @@ class Create extends Component
         $this->resetErrorBag();
 
         if (! $this->percentIsValid()) {
-            $this->addError('discountPercent', 'Enter a discount from 0 to 100 %, e.g. 10 or 12.5.');
+            $this->addError('discountPercent', $this->t('Enter a discount from 0 to 100 %, e.g. 10 or 12.5.'));
 
             return;
         }
 
         if (trim($this->payAmount) !== '') {
-            $this->addError('payAmount', 'You typed a payment amount but did not confirm it. Press "Confirm payment" or clear the amount.');
+            $this->addError('payAmount', $this->t('You typed a payment amount but did not confirm it. Press "Confirm payment received" or clear the amount.'));
 
             return;
         }
@@ -611,7 +650,7 @@ class Create extends Component
     {
         $this->resetErrorBag('discountPercent');
         if (! $this->percentIsValid()) {
-            $this->addError('discountPercent', 'Enter a discount from 0 to 100 %, e.g. 10 or 12.5.');
+            $this->addError('discountPercent', $this->t('Enter a discount from 0 to 100 %, e.g. 10 or 12.5.'));
         }
         $this->refreshComputed();
     }

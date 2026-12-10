@@ -279,4 +279,24 @@ class LivewireFlowsTest extends TestCase
         $component->set('discountPercent', '10')->call('save')->assertHasNoErrors()->assertRedirect();
         $this->assertSame('1000.00', Transaction::firstOrFail()->discount_khr);
     }
+
+    public function test_new_transaction_page_switches_to_khmer_without_changing_the_app_language(): void
+    {
+        $this->seed(\Database\Seeders\ServiceSeeder::class);
+
+        Livewire::actingAs($this->employee())->test(Create::class)
+            ->assertSee('Choose the service')
+            ->call('setLang', 'km')
+            ->assertSet('lang', 'km')
+            ->assertSee('ជ្រើសរើសសេវាកម្ម')                         // Choose the service
+            ->call('chooseType', 'wash')->call('chooseSize', '15')
+            ->assertSee('ទឹកត្រជាក់')                               // Cold water
+            ->call('chooseWash', $this->serviceId('wash_15_cold'))
+            ->assertSee('បោក 15 គីឡូ - ទឹកត្រជាក់');                 // service name in the Quantity list
+
+        $this->assertSame('km', session(Create::LANG_SESSION_KEY));
+        $this->assertSame('en', app()->getLocale(), 'only this page is in Khmer');
+
+        Livewire::actingAs($this->employee())->test(Create::class)->assertSet('lang', 'km'); // remembered
+    }
 }
