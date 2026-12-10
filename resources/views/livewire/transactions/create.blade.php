@@ -9,7 +9,7 @@
 <div>
     <x-page-header
         :title="$editing ? 'Edit '.$transaction->code : 'New Transaction'"
-        :subtitle="$editing ? 'Correct customer details, services, charges or discount. Every change is recorded in the audit log.' : now()->format('l, j F Y').' · date and time are recorded automatically'"
+        :subtitle="$editing ? 'Correct customer details, services or discount. Every change is recorded in the audit log.' : now()->format('l, j F Y').' · date and time are recorded automatically'"
     >
         @if ($editing)
             <x-slot:actions>
@@ -200,17 +200,11 @@
 
                 <div class="grid gap-4 border-t border-slate-100 bg-slate-50/60 p-5 sm:grid-cols-2">
                     <div>
-                        <label for="additionalCharge" class="label">Additional charges <span class="font-normal text-slate-400">(៛, optional)</span></label>
-                        <input id="additionalCharge" type="text" inputmode="numeric" wire:model.live.debounce.400ms="additionalCharge" class="input" placeholder="0">
-                        @error('additional_charge') <p class="field-error">{{ $message }}</p> @enderror
-                        @error('additionalCharge') <p class="field-error">{{ $message }}</p> @enderror
-                    </div>
-                    <div>
                         <label for="discount" class="label">Discount <span class="font-normal text-slate-400">(៛, optional)</span></label>
                         <input id="discount" type="text" inputmode="numeric" wire:model.live.debounce.400ms="discount" class="input" placeholder="0">
                         @error('discount') <p class="field-error">{{ $message }}</p> @enderror
                     </div>
-                    <div class="sm:col-span-2">
+                    <div>
                         <label for="notes" class="label">Note <span class="font-normal text-slate-400">(optional)</span></label>
                         <input id="notes" type="text" wire:model.blur="notes" class="input" maxlength="500" placeholder="e.g. delicate clothes, pick-up at 5 pm">
                     </div>
