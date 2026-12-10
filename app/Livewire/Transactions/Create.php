@@ -57,6 +57,24 @@ class Create extends Component
 
     public bool $saved = false;
 
+    /** Service picker step 1: '' (nothing chosen yet), 'wash', 'dry' or 'wash_dry'. */
+    public string $serviceType = '';
+
+    /** Service picker step 2 (washing only): machine size in kg, e.g. '15' or '20'. */
+    public string $washSize = '';
+
+    /** Drying time typed by the cashier, in minutes. Charged per started 5-minute cycle. */
+    public string $dryMinutes = '';
+
+    /** One dryer unit = this many minutes (the dryer price is per cycle, e.g. 1,000 ៛ per 5 minutes). */
+    public const DRY_CYCLE_MINUTES = 5;
+
+    /** Longest drying time accepted on one order, in minutes. */
+    public const DRY_MAX_MINUTES = 600;
+
+    /** Water temperatures in the order the buttons show them. */
+    public const TEMPERATURES = ['cold' => 'Cold water', 'warm' => 'Warm water', 'hot' => 'Hot water'];
+
     public function mount(?Transaction $transaction = null): void
     {
         if ($transaction?->exists) {
@@ -72,9 +90,135 @@ class Create extends Component
                 'service_id' => (int) $i->service_id,
                 'quantity' => $this->plain($i->quantity, 2),
             ])->all();
+            $this->syncDryMinutes();
         } else {
             $this->authorize('create', Transaction::class);
         }
+    }
+
+    // ------------------------------------------------------- service picker
+
+    /** Step 1: Wash | Dry | Wash + Dry. */
+    public function chooseType(string $type): void
+    {
+        if (! in_array($type, ['wash', 'dry', 'wash_dry'], true)) {
+            return;
+        }
+        $this->serviceType = $type;
+        $this->washSize = '';
+    }
+
+    /** Step 2 (washing): 15 kg or 20 kg machine. */
+    public function chooseSize(string $size): void
+    {
+        if (array_key_exists($size, $this->serviceMenu['wash'])) {
+            $this->washSize = $size;
+        }
+    }
+
+    /** Go back one step in the picker. */
+    public function pickerBack(): void
+    {
+        if ($this->washSize !== '') {
+            $this->washSize = '';
+        } else {
+            $this->serviceType = '';
+        }
+    }
+
+    /**
+     * Step 3 (washing): a water temperature was tapped. Adds one load. For "Wash + Dry" the
+     * drying minutes must be entered first (they put the dryer on the order).
+     */
+    public function chooseWash(int $serviceId): void
+    {
+        $size = $this->serviceMenu['wash'][$this->washSize] ?? [];
+        if (! collect($size)->contains(fn ($s) => $s->id === $serviceId)) {
+            return;
+        }
+
+        if ($this->serviceType === 'wash_dry' && $this->defaultDryer() && $this->dryerLineIndex() === null) {
+            $this->addError('dryMinutes', 'Enter how many minutes to dry first.');
+
+            return;
+        }
+
+        $this->addService($serviceId);
+    }
+
+    /** Typing in the minutes box updates the dryer on the order straight away. */
+    public function updatedDryMinutes(): void
+    {
+        $this->resetErrorBag('dryMinutes');
+        $dryer = $this->defaultDryer();
+        if (! $dryer) {
+            return;
+        }
+
+        $minutes = trim($this->dryMinutes);
+        $index = $this->dryerLineIndex();
+
+        if ($minutes === '' || $minutes === '0') {
+            if ($index !== null) {
+                unset($this->lines[$index]);
+                $this->lines = array_values($this->lines);
+            }
+            $this->refreshComputed();
+
+            return;
+        }
+
+        if (! ctype_digit($minutes) || (int) $minutes > self::DRY_MAX_MINUTES) {
+            $this->addError('dryMinutes', 'Enter whole minutes, from 1 to '.self::DRY_MAX_MINUTES.'.');
+
+            return;
+        }
+
+        $cycles = (string) self::dryCycles((int) $minutes);
+        if ($index === null) {
+            $this->lines[] = ['service_id' => $dryer->id, 'quantity' => $cycles];
+        } else {
+            $this->lines[$index]['quantity'] = $cycles;
+        }
+        $this->refreshComputed();
+    }
+
+    /** 5-minute cycles needed for the minutes typed; a started cycle counts in full (7 min = 2 cycles). */
+    public static function dryCycles(int $minutes): int
+    {
+        return intdiv($minutes + self::DRY_CYCLE_MINUTES - 1, self::DRY_CYCLE_MINUTES);
+    }
+
+    /** The dryer priced by minutes: the 5-minute dryer from the price list, else the first dryer. */
+    public function defaultDryer(): ?Service
+    {
+        return $this->serviceMenu['dry']->first();
+    }
+
+    /** Position of the minutes-based dryer in $lines, or null when it is not on the order. */
+    public function dryerLineIndex(): ?int
+    {
+        $dryer = $this->defaultDryer();
+        if (! $dryer) {
+            return null;
+        }
+        foreach ($this->lines as $i => $line) {
+            if ((int) $line['service_id'] === $dryer->id) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /** Keep the minutes box in step after the dryer line changes by +/-, remove or a tap. */
+    private function syncDryMinutes(): void
+    {
+        $index = $this->dryerLineIndex();
+        $quantity = $index === null ? null : $this->lines[$index]['quantity'];
+        $this->dryMinutes = ($quantity !== null && Money::isNumeric($quantity))
+            ? (string) (int) round((float) $quantity * self::DRY_CYCLE_MINUTES)
+            : '';
     }
 
     // ---------------------------------------------------------------- lines
@@ -84,6 +228,7 @@ class Create extends Component
         foreach ($this->lines as $i => $line) {
             if ($line['service_id'] === $serviceId) {
                 $this->lines[$i]['quantity'] = $this->plain(Money::add($line['quantity'], 1), 2);
+                $this->syncDryMinutes();
                 $this->refreshComputed();
 
                 return;
@@ -93,6 +238,7 @@ class Create extends Component
         if ($this->services->contains('id', $serviceId)) {
             $this->lines[] = ['service_id' => $serviceId, 'quantity' => '1'];
         }
+        $this->syncDryMinutes();
         $this->refreshComputed();
     }
 
@@ -100,6 +246,7 @@ class Create extends Component
     {
         if (isset($this->lines[$index])) {
             $this->lines[$index]['quantity'] = $this->plain(Money::add($this->lines[$index]['quantity'], 1), 2);
+            $this->syncDryMinutes();
             $this->refreshComputed();
         }
     }
@@ -115,6 +262,7 @@ class Create extends Component
         } else {
             $this->removeLine($index);
         }
+        $this->syncDryMinutes();
         $this->refreshComputed();
     }
 
@@ -122,6 +270,7 @@ class Create extends Component
     {
         unset($this->lines[$index]);
         $this->lines = array_values($this->lines);
+        $this->syncDryMinutes();
         $this->refreshComputed();
     }
 
@@ -274,6 +423,46 @@ class Create extends Component
         return Service::ordered()->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $keep))->get();
     }
 
+    /**
+     * Active services sorted for the picker, using their codes from the price list:
+     *  - wash:  wash_{kg}_{cold|warm|hot}, grouped as [kg => [temperature => Service]]
+     *  - dry:   codes starting with "dry"
+     *  - other: anything else an admin has added, shown as plain buttons so nothing is hidden.
+     *
+     * @return array{wash: array<string, array<string, Service>>, dry: Collection<int, Service>, other: Collection<int, Service>}
+     */
+    #[Computed]
+    public function serviceMenu(): array
+    {
+        $wash = [];
+        $dry = collect();
+        $other = collect();
+        $temps = array_keys(self::TEMPERATURES);
+
+        foreach ($this->services->where('is_active', true) as $service) {
+            if (preg_match('/^wash_(\d+)_('.implode('|', $temps).')$/', (string) $service->code, $m)) {
+                $wash[$m[1]][$m[2]] = $service;
+            } elseif (str_starts_with((string) $service->code, 'dry')) {
+                $dry->push($service);
+            } else {
+                $other->push($service);
+            }
+        }
+
+        // Only one dryer is priced by minutes (the 5-minute one); any other dryer an admin added
+        // stays reachable as a plain button under "Other services".
+        $default = $dry->firstWhere('code', 'dry_5min') ?? $dry->first();
+        $other = $other->merge($dry->reject(fn ($s) => $s->id === $default?->id))->values();
+        $dry = $default ? collect([$default]) : collect();
+
+        ksort($wash, SORT_NUMERIC);
+        foreach ($wash as $kg => $byTemp) {
+            $wash[$kg] = array_replace(array_intersect_key(array_flip($temps), $byTemp), $byTemp);
+        }
+
+        return ['wash' => $wash, 'dry' => $dry, 'other' => $other];
+    }
+
     /** @return Collection<int, PaymentMethod> */
     #[Computed]
     public function methods(): Collection
@@ -368,7 +557,7 @@ class Create extends Component
     /** Computed values are cached for the whole request; clear them after anything that changes the order. */
     private function refreshComputed(): void
     {
-        unset($this->services, $this->totals, $this->total, $this->paid, $this->balance, $this->preview);
+        unset($this->services, $this->serviceMenu, $this->totals, $this->total, $this->paid, $this->balance, $this->preview);
     }
 
     /** "6000.00" -> "6000"; keeps decimals only when they matter. */

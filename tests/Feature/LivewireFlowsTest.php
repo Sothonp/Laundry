@@ -169,4 +169,71 @@ class LivewireFlowsTest extends TestCase
         $component = Livewire::actingAs($this->owner)->test(Dashboard::class)->assertOk()->assertSee('6,000');
         $this->assertNotEmpty($component->get('charts'));
     }
+
+    public function test_service_picker_goes_wash_then_size_then_water_temperature(): void
+    {
+        $this->seed(\Database\Seeders\ServiceSeeder::class); // the shop's real price list
+        $id = fn (string $code) => $this->serviceId($code);
+
+        $component = Livewire::actingAs($this->employee())->test(Create::class)
+            ->call('chooseType', 'wash')
+            ->assertSee('15 kg')->assertSee('20 kg')
+            ->call('chooseSize', '15')
+            ->assertSee('Cold water')->assertSee('6,000')->assertSee('7,000')->assertSee('8,000')
+            ->call('chooseWash', $id('wash_15_warm'))
+            ->call('pickerBack')
+            ->call('chooseSize', '20')
+            ->assertSee('10,000')
+            ->call('chooseWash', $id('wash_20_hot'))
+            ->call('chooseWash', $id('wash_15_cold'));            // not a 20 kg price, ignored
+
+        $this->assertSame([
+            ['service_id' => $id('wash_15_warm'), 'quantity' => '1'],
+            ['service_id' => $id('wash_20_hot'), 'quantity' => '1'],
+        ], $component->get('lines'));
+        $this->assertEquals(17000, (float) $component->get('total'));
+    }
+
+    public function test_dry_is_entered_in_minutes_and_charged_1000_per_5_minutes(): void
+    {
+        $this->seed(\Database\Seeders\ServiceSeeder::class);
+        $dryer = $this->serviceId('dry_5min');
+
+        $component = Livewire::actingAs($this->employee())->test(Create::class)
+            ->call('chooseType', 'dry')
+            ->set('dryMinutes', '30')                              // 6 x 1,000
+            ->assertHasNoErrors();
+        $this->assertSame([['service_id' => $dryer, 'quantity' => '6']], $component->get('lines'));
+        $this->assertEquals(6000, (float) $component->get('total'));
+
+        $component->set('dryMinutes', '7');                        // a started cycle counts: 10 min
+        $this->assertSame('2', $component->get('lines')[0]['quantity']);
+        $this->assertEquals(2000, (float) $component->get('total'));
+
+        $component->call('increment', 0)->assertSet('dryMinutes', '15'); // + 5 minutes
+        $component->set('dryMinutes', 'abc')->assertHasErrors('dryMinutes');
+        $component->set('dryMinutes', '')->assertSet('lines', []);
+    }
+
+    public function test_wash_and_dry_needs_minutes_then_adds_the_load_and_the_dryer(): void
+    {
+        $this->seed(\Database\Seeders\ServiceSeeder::class);
+        $id = fn (string $code) => $this->serviceId($code);
+
+        $component = Livewire::actingAs($this->employee())->test(Create::class)
+            ->call('chooseType', 'wash_dry')
+            ->call('chooseSize', '20')
+            ->call('chooseWash', $id('wash_20_cold'))
+            ->assertHasErrors('dryMinutes')                        // minutes first
+            ->assertSet('lines', [])
+            ->set('dryMinutes', '20')                              // 4 x 1,000
+            ->call('chooseWash', $id('wash_20_cold'))              // 8,000
+            ->assertHasNoErrors();
+
+        $this->assertEqualsCanonicalizing([
+            ['service_id' => $id('dry_5min'), 'quantity' => '4'],
+            ['service_id' => $id('wash_20_cold'), 'quantity' => '1'],
+        ], $component->get('lines'));
+        $this->assertEquals(12000, (float) $component->get('total'));
+    }
 }
