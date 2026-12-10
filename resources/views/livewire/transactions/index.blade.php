@@ -78,39 +78,39 @@
             <table class="min-w-full divide-y divide-slate-200">
                 <thead class="bg-slate-50">
                     <tr>
-                        <th class="th">Transaction</th>
-                        <th class="th">Date &amp; time</th>
-                        <th class="th">Customer</th>
-                        <th class="th">Services</th>
-                        <th class="th text-right">Total</th>
-                        <th class="th text-right">Paid</th>
-                        <th class="th">Status</th>
-                        <th class="th">Employee</th>
+                        <th class="th px-5 py-4 text-sm">Transaction</th>
+                        <th class="th px-5 py-4 text-sm">Date &amp; time</th>
+                        <th class="th px-5 py-4 text-sm">Customer</th>
+                        <th class="th px-5 py-4 text-sm">Services</th>
+                        <th class="th px-5 py-4 text-sm text-right">Total</th>
+                        <th class="th px-5 py-4 text-sm text-right">Paid</th>
+                        <th class="th px-5 py-4 text-sm">Status</th>
+                        <th class="th px-5 py-4 text-sm">Employee</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                     @forelse ($transactions as $t)
                         <tr wire:key="t-{{ $t->id }}" @class(['hover:bg-slate-50', 'opacity-60' => $t->isCancelled()])>
-                            <td class="td whitespace-nowrap font-semibold"><a href="{{ route('transactions.show', $t->code) }}" class="text-teal-700 hover:underline">{{ $t->code }}</a></td>
-                            <td class="td whitespace-nowrap">{{ $t->transacted_at->format('j M Y') }}<span class="block text-xs text-slate-400">{{ $t->transacted_at->format('h:i A') }}</span></td>
-                            <td class="td">{{ $t->customer?->displayName() ?? 'Walk-in' }}</td>
-                            <td class="td text-xs text-slate-500">{{ $t->items->map(fn ($i) => $i->service_name.' ×'.rtrim(rtrim($i->quantity, '0'), '.'))->implode(', ') }}</td>
-                            <td class="td whitespace-nowrap text-right font-semibold tabular-nums">{{ khr($t->total_khr) }}</td>
-                            <td class="td whitespace-nowrap text-right tabular-nums">{{ khr($t->paid_khr) }}</td>
-                            <td class="td whitespace-nowrap">
+                            <td class="td px-5 py-5 text-base whitespace-nowrap font-semibold"><a href="{{ route('transactions.show', $t->code) }}" class="text-teal-700 hover:underline">{{ $t->code }}</a></td>
+                            <td class="td px-5 py-5 text-base whitespace-nowrap">{{ $t->transacted_at->format('j M Y') }}<span class="block text-sm text-slate-400">{{ $t->transacted_at->format('h:i A') }}</span></td>
+                            <td class="td px-5 py-5 text-base">{{ $t->customer?->displayName() ?? 'Walk-in' }}</td>
+                            <td class="td px-5 py-5 text-base text-slate-600">{{ $t->items->map(fn ($i) => $i->service_name.' ×'.rtrim(rtrim($i->quantity, '0'), '.'))->implode(', ') }}</td>
+                            <td class="td px-5 py-5 text-base whitespace-nowrap text-right font-semibold tabular-nums">{{ khr($t->total_khr) }}</td>
+                            <td class="td px-5 py-5 text-base whitespace-nowrap text-right tabular-nums">{{ khr($t->paid_khr) }}</td>
+                            <td class="td px-5 py-5 text-base whitespace-nowrap">
                                 @if ($t->isCancelled())
-                                    <x-badge color="rose">Cancelled</x-badge>
+                                    <x-badge color="rose" class="px-3 py-1 text-sm">Cancelled</x-badge>
                                 @else
-                                    <x-badge :color="$t->payment_status->color()">{{ $t->payment_status->label() }}</x-badge>
+                                    <x-badge :color="$t->payment_status->color()" class="px-3 py-1 text-sm">{{ $t->payment_status->label() }}</x-badge>
                                     @if (\App\Support\Money::gt($t->balanceKhr(), 0))
-                                        <span class="ml-1 text-xs text-rose-600">{{ khr($t->balanceKhr()) }} due</span>
+                                        <span class="ml-1 text-sm font-medium text-rose-600">{{ khr($t->balanceKhr()) }} due</span>
                                     @endif
                                 @endif
                             </td>
-                            <td class="td whitespace-nowrap text-slate-500">{{ $t->creator?->name }}</td>
+                            <td class="td px-5 py-5 text-base whitespace-nowrap text-slate-500">{{ $t->creator?->name }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="8" class="px-4 py-12 text-center text-sm text-slate-500">No transactions match these filters.</td></tr>
+                        <tr><td colspan="8" class="px-5 py-14 text-center text-base text-slate-500">No transactions match these filters.</td></tr>
                     @endforelse
                 </tbody>
             </table>
