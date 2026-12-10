@@ -200,8 +200,12 @@
 
                 <div class="grid gap-4 border-t border-slate-100 bg-slate-50/60 p-5 sm:grid-cols-2">
                     <div>
-                        <label for="discount" class="label">Discount <span class="font-normal text-slate-400">(៛, optional)</span></label>
-                        <input id="discount" type="text" inputmode="numeric" wire:model.live.debounce.400ms="discount" class="input" placeholder="0">
+                        <label for="discountPercent" class="label">Discount <span class="font-normal text-slate-400">(%, optional)</span></label>
+                        <div class="relative">
+                            <input id="discountPercent" type="text" inputmode="decimal" wire:model.live.debounce.400ms="discountPercent" class="input pr-9" placeholder="0" maxlength="6" autocomplete="off">
+                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-semibold text-slate-400">%</span>
+                        </div>
+                        @error('discountPercent') <p class="field-error">{{ $message }}</p> @enderror
                         @error('discount') <p class="field-error">{{ $message }}</p> @enderror
                     </div>
                     <div>
@@ -224,7 +228,7 @@
                             <div class="flex justify-between"><dt class="text-slate-500">Additional charges</dt><dd class="tabular-nums">+ {{ khr($totals['additional']) }}</dd></div>
                         @endif
                         @if (\App\Support\Money::gt($totals['discount'], 0))
-                            <div class="flex justify-between"><dt class="text-slate-500">Discount</dt><dd class="tabular-nums text-rose-600">− {{ khr($totals['discount']) }}</dd></div>
+                            <div class="flex justify-between"><dt class="text-slate-500">Discount ({{ trim($discountPercent) }}%)</dt><dd class="tabular-nums text-rose-600">− {{ khr($totals['discount']) }}</dd></div>
                         @endif
                     </dl>
                     <div class="mt-3 flex items-baseline justify-between border-t border-slate-200 pt-3">

@@ -14,6 +14,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -42,7 +43,15 @@ class Create extends Component
 
     public string $additionalCharge = '';
 
-    public string $discount = '';
+    /** Discount as a percentage of the order (0-100, up to 2 decimals). Stored as whole riel. */
+    public string $discountPercent = '';
+
+    /** When editing: the discount already saved, kept exactly unless the percentage is changed. */
+    #[Locked]
+    public string $loadedDiscount = '';
+
+    #[Locked]
+    public string $loadedPercent = '';
 
     public string $payMethod = PaymentMethod::KHR_CASH;
 
@@ -85,7 +94,13 @@ class Create extends Component
             $this->customerPhone = (string) $transaction->customer?->phone;
             $this->notes = (string) $transaction->notes;
             $this->additionalCharge = $this->plain($transaction->additional_charge_khr);
-            $this->discount = $this->plain($transaction->discount_khr);
+            if (Money::gt($transaction->discount_khr, '0')) {
+                $gross = Money::add($transaction->total_khr, $transaction->discount_khr);
+                $this->loadedDiscount = Money::norm($transaction->discount_khr);
+                $this->loadedPercent = Money::isZero($gross) ? '100'
+                    : $this->plain(Money::div(Money::mul($transaction->discount_khr, '100', 6), $gross, 2), 2);
+                $this->discountPercent = $this->loadedPercent;
+            }
             $this->lines = $transaction->items->map(fn ($i) => [
                 'service_id' => (int) $i->service_id,
                 'quantity' => $this->plain($i->quantity, 2),
@@ -365,6 +380,12 @@ class Create extends Component
         }
         $this->resetErrorBag();
 
+        if (! $this->percentIsValid()) {
+            $this->addError('discountPercent', 'Enter a discount from 0 to 100 %, e.g. 10 or 12.5.');
+
+            return;
+        }
+
         if (trim($this->payAmount) !== '') {
             $this->addError('payAmount', 'You typed a payment amount but did not confirm it. Press "Confirm payment" or clear the amount.');
 
@@ -377,7 +398,7 @@ class Create extends Component
             'notes' => $this->notes,
             'items' => $this->lines,
             'additional_charge' => $this->additionalCharge,
-            'discount' => $this->discount,
+            'discount' => $this->totals['discount'],
         ];
 
         try {
@@ -398,7 +419,7 @@ class Create extends Component
                 $message = "Transaction {$saved->code} saved.";
             }
         } catch (ValidationException $e) {
-            $this->failWith($e, ['additional_charge' => 'additionalCharge']);
+            $this->failWith($e, ['additional_charge' => 'additionalCharge', 'discount' => 'discountPercent']);
 
             return;
         } catch (AuthorizationException $e) {
@@ -487,8 +508,8 @@ class Create extends Component
         }
 
         $additional = Money::isNumeric($this->additionalCharge) && Money::gt($this->additionalCharge, '0') ? Money::norm($this->additionalCharge) : '0';
-        $discount = Money::isNumeric($this->discount) && Money::gt($this->discount, '0') ? Money::norm($this->discount) : '0';
         $gross = Money::add($subtotal, $additional);
+        $discount = $this->discountFor($gross);
         $total = Money::max('0', Money::sub($gross, $discount));
 
         return ['subtotal' => $subtotal, 'additional' => bcadd($additional, '0', 2), 'discount' => bcadd($discount, '0', 2), 'total' => $total];
@@ -552,6 +573,39 @@ class Create extends Component
     public function render()
     {
         return view('livewire.transactions.create');
+    }
+
+    /** Check the percentage as it is typed. */
+    public function updatedDiscountPercent(): void
+    {
+        $this->resetErrorBag('discountPercent');
+        if (! $this->percentIsValid()) {
+            $this->addError('discountPercent', 'Enter a discount from 0 to 100 %, e.g. 10 or 12.5.');
+        }
+        $this->refreshComputed();
+    }
+
+    /** Blank, or a number from 0 to 100 with at most 2 decimals. */
+    private function percentIsValid(): bool
+    {
+        $pct = trim($this->discountPercent);
+
+        return $pct === '' || (preg_match('/^\d{1,3}(\.\d{1,2})?$/', $pct) === 1 && (float) $pct <= 100);
+    }
+
+    /** Riel discount for the order: percentage of the gross amount, rounded half-up to whole riel. */
+    private function discountFor(string $gross): string
+    {
+        $pct = trim($this->discountPercent);
+        if ($pct === '' || ! $this->percentIsValid() || Money::isZero($pct)) {
+            return '0';
+        }
+        // Editing an order whose percentage was not touched: keep the exact amount already saved.
+        if ($this->loadedDiscount !== '' && $pct === $this->loadedPercent) {
+            return Money::min($this->loadedDiscount, $gross);
+        }
+
+        return Money::round(Money::div(Money::mul($gross, $pct, 6), '100', 6), 0);
     }
 
     /** Computed values are cached for the whole request; clear them after anything that changes the order. */

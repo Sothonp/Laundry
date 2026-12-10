@@ -236,4 +236,24 @@ class LivewireFlowsTest extends TestCase
         ], $component->get('lines'));
         $this->assertEquals(12000, (float) $component->get('total'));
     }
+
+    public function test_discount_is_a_percentage_of_the_order(): void
+    {
+        $component = Livewire::actingAs($this->employee())->test(Create::class)
+            ->call('addService', $this->serviceId('wash'))         // 6,000
+            ->call('addService', $this->serviceId('dry'))          // 4,000
+            ->set('discountPercent', '10')
+            ->assertHasNoErrors();
+        $this->assertEquals(1000, (float) $component->get('totals')['discount']);
+        $this->assertEquals(9000, (float) $component->get('total'));
+
+        $component->set('discountPercent', '12.5');                // 1,250
+        $this->assertEquals(8750, (float) $component->get('total'));
+
+        $component->set('discountPercent', '120')->assertHasErrors('discountPercent');
+        $component->call('save')->assertHasErrors('discountPercent')->assertNoRedirect();
+
+        $component->set('discountPercent', '10')->call('save')->assertHasNoErrors()->assertRedirect();
+        $this->assertSame('1000.00', Transaction::firstOrFail()->discount_khr);
+    }
 }
