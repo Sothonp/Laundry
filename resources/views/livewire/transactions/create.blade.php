@@ -48,7 +48,7 @@
                         $dryer = $this->defaultDryer();
                         $types = [
                             'wash' => ['Wash', 'washing-machine', 'Choose 15 kg or 20 kg'],
-                            'dry' => ['Dry', 'wind', $dryer ? 'Enter minutes · '.khr($dryer->price_khr).' / 5 min' : 'Dryer'],
+                            'dry' => ['Dry', 'wind', 'Enter minutes'],
                             'wash_dry' => ['Wash + Dry', 'washing-machine', 'Wash, then dry by minutes'],
                         ];
                         $typeLabel = $types[$serviceType][0] ?? '';
@@ -98,7 +98,6 @@
                                             <button type="button" wire:click="chooseSize('{{ $kg }}')" wire:key="size-{{ $kg }}" @class([$tile, 'items-center text-center', $idle])>
                                                 <x-icon name="washing-machine" class="size-7 text-teal-600" />
                                                 <span class="mt-1 text-2xl font-bold text-slate-900">{{ $kg }} kg</span>
-                                                <span class="text-xs text-slate-500">from {{ khr(collect($byTemp)->min('price_khr')) }}</span>
                                             </button>
                                         @endforeach
                                     </div>
