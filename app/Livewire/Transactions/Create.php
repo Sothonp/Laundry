@@ -160,6 +160,8 @@ class Create extends Component
         }
         $this->serviceType = $type;
         $this->washSize = '';
+        $this->resetErrorBag('dryMinutes');
+        $this->syncDryMinutes(); // forget minutes typed earlier but never confirmed
     }
 
     /** Step 2 (washing): 15 kg or 20 kg machine. */
@@ -191,9 +193,7 @@ class Create extends Component
             return;
         }
 
-        if ($this->serviceType === 'wash_dry' && $this->defaultDryer() && $this->dryerLineIndex() === null) {
-            $this->addError('dryMinutes', $this->t('Enter how many minutes to dry first.'));
-
+        if ($this->serviceType === 'wash_dry' && $this->defaultDryer() && ! $this->applyDryMinutes()) {
             return;
         }
 
@@ -204,41 +204,53 @@ class Create extends Component
         $this->washSize = '';
     }
 
-    /** Typing in the minutes box updates the dryer on the order straight away. */
-    public function updatedDryMinutes(): void
+    /** Dry: "Confirm" puts the minutes typed on the order, then the picker goes back to the start. */
+    public function confirmDry(): void
+    {
+        if ($this->serviceType !== 'dry' || ! $this->applyDryMinutes()) {
+            return;
+        }
+
+        $this->serviceType = '';
+        $this->washSize = '';
+    }
+
+    /**
+     * Put the minutes in the box on the order as the dryer line (whole 5-minute cycles).
+     * Nothing changes while the cashier is typing; this runs on Confirm (Dry) or on the
+     * water-temperature tap (Wash + Dry). Returns false, with an error shown, if the minutes are missing or wrong.
+     */
+    private function applyDryMinutes(): bool
     {
         $this->resetErrorBag('dryMinutes');
         $dryer = $this->defaultDryer();
         if (! $dryer) {
-            return;
+            return false;
         }
 
         $minutes = trim($this->dryMinutes);
-        $index = $this->dryerLineIndex();
-
         if ($minutes === '' || $minutes === '0') {
-            if ($index !== null) {
-                unset($this->lines[$index]);
-                $this->lines = array_values($this->lines);
-            }
-            $this->refreshComputed();
+            $this->addError('dryMinutes', $this->t('Enter how many minutes to dry first.'));
 
-            return;
+            return false;
         }
-
         if (! ctype_digit($minutes) || (int) $minutes > self::DRY_MAX_MINUTES) {
             $this->addError('dryMinutes', $this->t('Enter whole minutes, from 1 to :max.', ['max' => self::DRY_MAX_MINUTES]));
 
-            return;
+            return false;
         }
 
         $cycles = (string) self::dryCycles((int) $minutes);
+        $index = $this->dryerLineIndex();
         if ($index === null) {
             $this->lines[] = ['service_id' => $dryer->id, 'quantity' => $cycles];
         } else {
             $this->lines[$index]['quantity'] = $cycles;
         }
+        $this->syncDryMinutes();
         $this->refreshComputed();
+
+        return true;
     }
 
     /** 5-minute cycles needed for the minutes typed; a started cycle counts in full (7 min = 2 cycles). */

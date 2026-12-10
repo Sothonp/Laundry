@@ -223,18 +223,25 @@ class LivewireFlowsTest extends TestCase
 
         $component = Livewire::actingAs($this->employee())->test(Create::class)
             ->call('chooseType', 'dry')
-            ->set('dryMinutes', '30')                              // 6 x 1,000
-            ->assertHasNoErrors();
+            ->set('dryMinutes', '30')
+            ->assertSet('lines', [])                               // nothing added until Confirm
+            ->call('confirmDry')                                   // 6 x 1,000
+            ->assertHasNoErrors()
+            ->assertSet('serviceType', '');                        // back to Wash | Dry | Wash + Dry
         $this->assertSame([['service_id' => $dryer, 'quantity' => '6']], $component->get('lines'));
         $this->assertEquals(6000, (float) $component->get('total'));
 
-        $component->set('dryMinutes', '7');                        // a started cycle counts: 10 min
+        $component->call('chooseType', 'dry')->assertSet('dryMinutes', '30')
+            ->set('dryMinutes', '7')->call('confirmDry');          // a started cycle counts: 10 min
         $this->assertSame('2', $component->get('lines')[0]['quantity']);
         $this->assertEquals(2000, (float) $component->get('total'));
 
         $component->call('increment', 0)->assertSet('dryMinutes', '15'); // + 5 minutes
-        $component->set('dryMinutes', 'abc')->assertHasErrors('dryMinutes');
-        $component->set('dryMinutes', '')->assertSet('lines', []);
+
+        $component->call('chooseType', 'dry')->set('dryMinutes', 'abc')->call('confirmDry')
+            ->assertHasErrors('dryMinutes')->assertSet('serviceType', 'dry');
+        $component->set('dryMinutes', '')->call('confirmDry')->assertHasErrors('dryMinutes');
+        $this->assertSame('3', $component->get('lines')[0]['quantity'], 'bad input changes nothing');
     }
 
     public function test_wash_and_dry_needs_minutes_then_adds_the_load_and_the_dryer(): void
