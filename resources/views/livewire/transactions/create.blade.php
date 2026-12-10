@@ -246,7 +246,7 @@
                 @else
                     <section class="card p-5">
                         <h2 class="mb-1 text-base font-semibold text-slate-900">3 · Payment</h2>
-                        <p class="mb-4 text-xs text-slate-500">Check the money has really arrived (in the drawer, or in the ABA app), then enter the amount and confirm.</p>
+                        <p class="mb-4 text-xs text-slate-500">Check the money has really arrived (in the drawer, or in the ABA app), then enter the amount and confirm. Confirming saves the transaction.</p>
 
                         @if (count($payments) > 0)
                             <ul class="mb-4 divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -266,7 +266,11 @@
                         @endif
 
                         @if (\App\Support\Money::isZero($balance) && $hasLines)
-                            <p class="rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-800">Fully paid. Nothing left to collect.</p>
+                            <p class="rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-800">Nothing to collect (100% discount).</p>
+                            <button type="button" wire:click="addPayment" wire:loading.attr="disabled" wire:target="addPayment" class="btn btn-primary btn-lg mt-4 w-full">
+                                <x-icon name="check" class="size-5" /> Confirm and save
+                            </button>
+                            @error('discountPercent') <p class="field-error">{{ $message }}</p> @enderror
                         @else
                             <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment method">
                                 @foreach ($this->methods as $m)
@@ -344,30 +348,16 @@
                     </section>
                 @endif
 
-                {{-- Balance + save --}}
-                <section class="card p-5">
-                    @if (! $editing)
-                        <dl class="mb-4 space-y-1.5 text-sm">
-                            <div class="flex justify-between"><dt class="text-slate-500">Paid so far</dt><dd class="font-semibold tabular-nums">{{ khr($this->paid) }}</dd></div>
-                            <div class="flex justify-between"><dt class="text-slate-500">Remaining balance</dt>
-                                <dd @class(['font-bold tabular-nums', 'text-rose-600' => \App\Support\Money::gt($balance, 0) && $hasLines, 'text-emerald-600' => \App\Support\Money::isZero($balance) && $hasLines])>{{ khr($balance) }}</dd></div>
-                        </dl>
-                    @endif
-
-                    <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" @disabled(! $hasLines) class="btn btn-primary btn-lg w-full">
-                        <x-icon name="save" class="size-5" />
-                        <span wire:loading.remove wire:target="save">
-                            @if ($editing) Save changes
-                            @elseif (count($payments) === 0 && $hasLines) Save transaction (unpaid)
-                            @elseif (\App\Support\Money::gt($balance, 0)) Save transaction ({{ khr($balance) }} unpaid)
-                            @else Save transaction @endif
-                        </span>
-                        <span wire:loading wire:target="save">Saving…</span>
-                    </button>
-                    @if (! $hasLines)
-                        <p class="mt-2 text-center text-xs text-slate-400">Add a service to enable saving.</p>
-                    @endif
-                </section>
+                {{-- Save button: only when an admin is editing. New orders are saved by "Confirm payment received". --}}
+                @if ($editing)
+                    <section class="card p-5">
+                        <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save" @disabled(! $hasLines) class="btn btn-primary btn-lg w-full">
+                            <x-icon name="save" class="size-5" />
+                            <span wire:loading.remove wire:target="save">Save changes</span>
+                            <span wire:loading wire:target="save">Saving…</span>
+                        </button>
+                    </section>
+                @endif
             </div>
         </div>
     </div>

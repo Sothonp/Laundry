@@ -26,7 +26,7 @@ class LivewireFlowsTest extends TestCase
         $this->setUpShop();
     }
 
-    public function test_cashier_builds_an_order_and_takes_two_payments_on_the_new_transaction_screen(): void
+    public function test_confirming_the_payment_saves_the_transaction(): void
     {
         $staff = $this->employee();
         $wash = $this->serviceId('wash');
@@ -36,17 +36,11 @@ class LivewireFlowsTest extends TestCase
             ->call('addService', $wash)                       // tapping again adds a second load
             ->set('customerName', 'Sok Dara')
             ->set('customerPhone', '012 345 678')
-            ->call('selectMethod', 'aba_khqr')
-            ->set('payAmount', '5000')->set('payReference', 'ABA-77')
-            ->call('addPayment')
-            ->assertHasNoErrors()
-            ->assertSet('payAmount', '')
             ->call('selectMethod', 'khr_cash')
-            ->set('payAmount', '10000')                       // 7,000 still owed, so 3,000 change
-            ->call('addPayment')
+            ->set('payAmount', '15000')                       // 12,000 owed, so 3,000 change
+            ->call('addPayment')                              // no separate Save
             ->assertHasNoErrors()
-            ->call('save')
-            ->assertHasNoErrors()
+            ->assertSet('saved', true)
             ->assertRedirect();
 
         $t = Transaction::with('payments')->firstOrFail();
@@ -54,9 +48,36 @@ class LivewireFlowsTest extends TestCase
         $this->assertSame(SettlementStatus::Paid, $t->payment_status);
         $this->assertSame($staff->id, $t->created_by);
         $this->assertSame('Sok Dara', Customer::firstOrFail()->name);
-        $this->assertCount(2, $t->payments);
-        $this->assertSame('3000.00', $t->payments->firstWhere('payment_method_id', PaymentMethod::where('code', 'khr_cash')->value('id'))->change_khr);
-        $this->assertSame('ABA-77', $t->payments->firstWhere('reference', 'ABA-77')->reference);
+        $this->assertCount(1, $t->payments);
+        $this->assertSame('3000.00', $t->payments->first()->change_khr);
+    }
+
+    public function test_a_part_payment_saves_the_order_with_the_rest_still_owed(): void
+    {
+        Livewire::actingAs($this->employee())->test(Create::class)
+            ->call('addService', $this->serviceId('wash'))     // 6,000
+            ->call('selectMethod', 'aba_khqr')
+            ->set('payAmount', '5000')->set('payReference', 'ABA-77')
+            ->call('addPayment')
+            ->assertHasNoErrors()
+            ->assertRedirect();
+
+        $t = Transaction::with('payments')->firstOrFail();
+        $this->assertNotSame(SettlementStatus::Paid, $t->payment_status);
+        $this->assertSame('1000.00', $t->balanceKhr());
+        $this->assertSame('ABA-77', $t->payments->first()->reference);
+    }
+
+    public function test_a_fully_discounted_order_is_saved_by_confirming(): void
+    {
+        Livewire::actingAs($this->employee())->test(Create::class)
+            ->call('addService', $this->serviceId('wash'))
+            ->set('discountPercent', '100')
+            ->call('addPayment')
+            ->assertHasNoErrors()
+            ->assertRedirect();
+
+        $this->assertSame(SettlementStatus::Paid, Transaction::firstOrFail()->payment_status);
     }
 
     public function test_selecting_aba_never_marks_an_order_paid_on_its_own(): void
@@ -107,9 +128,10 @@ class LivewireFlowsTest extends TestCase
         $component->call('selectMethod', 'aba_khqr')->set('payAmount', '99999')->call('addPayment')->assertHasErrors('payAmount');
         $component->set('payAmount', '')->call('selectMethod', 'khr_cash')->set('payAmount', 'abc')->call('addPayment')->assertHasErrors('payAmount');
 
-        $component->call('selectMethod', 'aba_khqr')->set('payAmount', '2000')->set('payReference', 'DUP-1')->call('addPayment')->assertHasNoErrors();
-        $component->set('payAmount', '1000')->set('payReference', 'DUP-1')->call('addPayment')->assertHasErrors('payReference');
-        $component->assertCount('payments', 1);
+        $this->order([['wash', 1]], [['method' => 'aba_khqr', 'amount' => '6000', 'reference' => 'DUP-1']]);
+        $component->call('selectMethod', 'aba_khqr')->set('payAmount', '1000')->set('payReference', 'DUP-1')->call('addPayment')->assertHasErrors('payReference');
+        $component->assertCount('payments', 0)->assertSet('saved', false);
+        $this->assertSame(1, Transaction::count());
     }
 
     public function test_cashier_records_the_rest_of_the_payment_from_the_order_page(): void

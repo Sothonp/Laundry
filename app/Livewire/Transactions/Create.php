@@ -309,10 +309,24 @@ class Create extends Component
         }
     }
 
-    /** "Confirm payment": the cashier has checked the money really arrived. */
+    /**
+     * "Confirm payment received": the cashier has checked the money really arrived.
+     * On a new order this also saves the transaction straight away (there is no separate
+     * Save button). If something is still owed, the rest is collected on the order page.
+     */
     public function addPayment(PaymentService $service): void
     {
+        if ($this->saved) {
+            return;
+        }
         $this->resetErrorBag(['payMethod', 'payAmount', 'payChange', 'payReference']);
+
+        // A fully discounted order has nothing to collect: confirming just saves it.
+        if (! $this->transaction && count($this->lines) > 0 && Money::isZero($this->total) && $this->percentIsValid()) {
+            $this->save(app(TransactionService::class));
+
+            return;
+        }
 
         $method = $this->activeMethod();
         if (! $method) {
@@ -362,6 +376,19 @@ class Create extends Component
         $this->payChange = '';
         $this->payReference = '';
         $this->refreshComputed();
+
+        if (! $this->transaction) {
+            $this->save(app(TransactionService::class));
+
+            // Not saved (e.g. a customer detail needs fixing): take the payment back off the
+            // screen so confirming again after the fix does not count it twice.
+            if (! $this->saved) {
+                array_pop($this->payments);
+                $this->payAmount = $this->plain($quote['amount'], 2);
+                $this->payReference = (string) $reference;
+                $this->refreshComputed();
+            }
+        }
     }
 
     public function removePayment(int $index): void
